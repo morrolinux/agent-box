@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Runs as the host user (keep-id). Prompts default to: deny, after 30s, "once".
 set -euo pipefail
 
