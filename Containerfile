@@ -2,7 +2,7 @@
 
 # OpenSnitch: latest upstream release, checked against the SHA-256 digests GitHub publishes.
 # An optional `gh_token` build secret avoids the GitHub API's anonymous rate limit in CI.
-FROM registry.fedoraproject.org/fedora:44 AS opensnitch
+FROM registry.fedoraproject.org/fedora:45 AS opensnitch
 RUN dnf -y install jq && dnf clean all
 RUN --mount=type=secret,id=gh_token set -eu; mkdir /rpms; \
     auth=(); [[ -s /run/secrets/gh_token ]] && auth=(-H "Authorization: Bearer $(cat /run/secrets/gh_token)"); \
@@ -15,15 +15,15 @@ RUN --mount=type=secret,id=gh_token set -eu; mkdir /rpms; \
     done
 
 
-FROM registry.fedoraproject.org/fedora:44 AS agent
-ARG PI_VERSION=1.1.0
-ARG OPENCODE_VERSION=2.0.30
+FROM registry.fedoraproject.org/fedora:45 AS agent
+ARG PI_VERSION=1.7.0
+ARG OPENCODE_VERSION=2.4.2
 ARG DSH_VERSION=0.2.0-rc.2
 RUN dnf -y install nodejs npm git curl jq ripgrep fd-find findutils procps-ng iproute nftables util-linux \
       libnetfilter_queue libnfnetlink info python3 \
  && dnf clean all
 # without scriptlets: the daemon's %post runs `systemctl start`, and there is no systemd here
-RUN --mount=type=bind,from=opensnitch,source=/rpms,target=/rpms rpm -i --noscripts /rpms/opensnitch-[0-9]*.rpm
+RUN --mount=type=bind,from=opensnitch,source=/rpms,target=/rpms rpm -i --noscripts --nosignature /rpms/opensnitch-[0-9]*.rpm
 # npm pulls every x64 build of the OpenCode binary (~200 MB each); its postinstall keeps one in bin/.
 # dsh ships node-pty prebuilds for macOS and Windows too.
 RUN npm install -g "@earendil-works/pi-coding-agent@${PI_VERSION}" "@opencode/cli@${OPENCODE_VERSION}" \
@@ -34,8 +34,8 @@ RUN npm install -g "@earendil-works/pi-coding-agent@${PI_VERSION}" "@opencode/cl
  && opencode --version && dsh --version && npm cache clean --force
 # dsh's interactive front ends are third-party plugins, each in its own profile (installed with pnpm).
 # dsh-tui asks npm for a newer version on every start, with no switch to turn it off: skip that check.
-ARG PNPM_VERSION=12.15.0
-ARG DSH_TUI_VERSION=0.17.0
+ARG PNPM_VERSION=12.24.0
+ARG DSH_TUI_VERSION=0.20.2
 ARG DSHLINE_VERSION=0.26.1
 RUN npm install -g "pnpm@${PNPM_VERSION}" \
  && export DSH_HOME=/home/agent/.dsh DSH_TELEMETRY_DISABLED=1 \
@@ -54,7 +54,7 @@ ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 CMD ["pi"]
 
 
-FROM registry.fedoraproject.org/fedora:44 AS ui
+FROM registry.fedoraproject.org/fedora:45 AS ui
 # the UI rpm doesn't declare its python deps (upstream expects pip)
 RUN --mount=type=bind,from=opensnitch,source=/rpms,target=/rpms \
     dnf -y install /rpms/opensnitch-ui-*.rpm python3-grpcio python3-protobuf python3-slugify python3-notify2 \
