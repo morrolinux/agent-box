@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Run the agent box on the current folder, mounted at the same path inside.
 #   agent-box            # pi on the local model
 #   agent-box opencode   # OpenCode

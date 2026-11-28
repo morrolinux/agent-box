@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Runs as root inside the container: start the OpenSnitch daemon, then drop to the
 # unprivileged host-mapped user (no capabilities, no_new_privs) to run the agent.
 set -euo pipefail
