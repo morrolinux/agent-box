@@ -62,6 +62,8 @@ if [[ -n "$MODEL_ID" ]]; then
     '{providers: {local: {baseUrl: $url, api: "openai-completions", apiKey: $key,
       models: [{id: $id, contextWindow: $ctx, maxTokens: $out, reasoning: true}]}}}' \
     > "$AGENT_HOME/.pi/agent/models.json"
+  # OpenCode offers only the variants listed here (pick one in the TUI, or `-m local/model#xhigh`);
+  # each sends that `reasoning_effort`. With no variant chosen it sends none: the server's default.
   jq -n --arg url "$MODEL_URL" --arg key "${MODEL_API_KEY:-none}" --arg id "$MODEL_ID" \
     --argjson ctx "$MODEL_CONTEXT" --argjson out "$MODEL_OUTPUT" \
     '{"$schema": "https://opencode.ai/config.json",
@@ -69,7 +71,9 @@ if [[ -n "$MODEL_ID" ]]; then
         settings: {baseURL: $url, apiKey: $key},
         models: {model: {modelID: $id, name: $id,
           capabilities: {tools: true, input: ["text"], output: ["text"]},
-          limit: {context: $ctx, output: $out}}}}},
+          limit: {context: $ctx, output: $out},
+          variants: [["none", "low", "medium", "high", "xhigh"][]
+            | {id: ., settings: {reasoningEffort: .}}]}}}},
       model: "local/model"}' \
     > "$AGENT_HOME/.config/opencode/opencode.json"
   # dsh reads its key only from an environment variable (JSON is valid YAML).

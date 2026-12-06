@@ -53,6 +53,7 @@ Altre variabili:
 - `MODEL_CONTEXT`: contesto del modello in token, default 131072 (128k);
 - `DSH_TUI_LANG`: lingua di dsh-tui, `en` (predefinita qui) o `zh`;
 - `DSH_EFFORT`: quanto ragiona dsh prima di agire, `off`, `low`, `medium` (predefinito), `high` o `xhigh` (se il server lo supporta, come Strata). Meno ragionamento = risposte più rapide.
+- OpenCode: lo sforzo si sceglie fra le varianti del modello, `none`, `low`, `medium`, `high`, `xhigh` (nella TUI, o `opencode run -m local/model#xhigh`). Senza variante scelta non manda `reasoning_effort` e vale il predefinito del server (Strata con Qwen4: `high`).
 - `APPROVAL_TIMEOUT`: secondi di attesa della tua risposta prima di negare, default 270. Non superare 300: oltre, Node (pi, dsh) smette di aspettare.
 - `ALLOW_ALL=1`: ogni connessione passa senza popup. Solo per prove automatiche senza nessuno davanti: niente filtro di rete.
 
