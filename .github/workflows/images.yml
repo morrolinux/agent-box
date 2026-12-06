@@ -1,5 +1,9 @@
-# Build both images and push them to ghcr.io, signed with cosign (keyless, GitHub OIDC).
-# Weekly rebuild picks up Fedora and OpenSnitch updates.
+# Build the image and push it to ghcr.io, signed with cosign (keyless, GitHub OIDC).
+# Weekly rebuild picks up Fedora updates.
+#
+# Image tags follow the major version of agent-box, which compose.yaml pins. v2 (approval
+# proxy + tmux popups) is published as :v2; :latest stays the last v1 build (OpenSnitch),
+# so existing v1 checkouts keep working unchanged.
 name: images
 
 on:
@@ -14,16 +18,13 @@ permissions:
   packages: write
   id-token: write
 
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+  TAG: v2
+
 jobs:
   build:
     runs-on: ubuntu-24.04
-    strategy:
-      matrix:
-        include:
-          - target: agent
-            image: ghcr.io/${{ github.repository }}
-          - target: ui
-            image: ghcr.io/${{ github.repository }}-ui
     env:
       # one auth file shared by podman and cosign
       REGISTRY_AUTH_FILE: ${{ github.workspace }}/.auth.json
@@ -36,19 +37,13 @@ jobs:
         run: echo "${{ secrets.GITHUB_TOKEN }}" | podman login ghcr.io -u "${{ github.actor }}" --password-stdin
 
       - name: Build
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          printf '%s' "$GH_TOKEN" > "$RUNNER_TEMP/gh_token"
-          podman build --target "${{ matrix.target }}" --secret id=gh_token,src="$RUNNER_TEMP/gh_token" \
-            -t "${{ matrix.image }}:latest" -t "${{ matrix.image }}:${{ github.sha }}" .
-          rm -f "$RUNNER_TEMP/gh_token"
+        run: podman build --target agent -t "$IMAGE:$TAG" -t "$IMAGE:${{ github.sha }}" .
 
       - name: Push
         if: github.event_name != 'pull_request'
         run: |
-          podman push --digestfile digest "${{ matrix.image }}:latest"
-          podman push "${{ matrix.image }}:${{ github.sha }}"
+          podman push --digestfile digest "$IMAGE:$TAG"
+          podman push "$IMAGE:${{ github.sha }}"
           echo "DIGEST=$(cat digest)" >> "$GITHUB_ENV"
 
       - name: Sign
@@ -57,4 +52,4 @@ jobs:
           DOCKER_CONFIG: ${{ github.workspace }}/.docker
         run: |
           mkdir -p "$DOCKER_CONFIG" && cp "$REGISTRY_AUTH_FILE" "$DOCKER_CONFIG/config.json"
-          cosign sign --yes "${{ matrix.image }}@${DIGEST}"
+          cosign sign --yes "$IMAGE@${DIGEST}"

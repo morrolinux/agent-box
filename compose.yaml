@@ -1,41 +1,27 @@
-# Coding agent in a box: every connection it opens must be approved in an OpenSnitch popup.
-# Needs rootless podman + podman-compose and a Wayland desktop.
+# Coding agent in a box: every connection it opens must be approved in a popup in your terminal.
+# Needs rootless podman + podman-compose. No desktop needed: the popups are drawn by a tmux
+# inside the box, invisible until it has something to ask.
 #
 #   cd ~/my-project
 #   agent-box            # pi       (wrapper around: podman-compose -f compose.yaml run --rm agent)
 #   agent-box opencode   # OpenCode
 #   agent-box bash       # a shell in the same box
-#   podman-compose -f /path/to/agent-box/compose.yaml down    # stop the popup UI
 name: agent-box
 
 services:
-  # Approval popups. Owns the network the agent uses; can't see the agent's files or processes,
-  # and the agent can't see this container or the Wayland socket.
-  ui:
-    # prebuilt image; podman-compose builds it locally if it can't be pulled
-    image: ghcr.io/morrolinux/agent-box-ui:latest
-    build: {context: ., target: ui}
-    container_name: agent-box-ui
+  # The agent, the approval proxy and the tmux that shows its popups. The entrypoint sets up the
+  # firewall and starts the proxy as root, then runs the agent as your user with no capabilities.
+  agent:
+    # prebuilt image, v2 line (see .github/workflows/images.yml); podman-compose builds it locally if it can't be pulled
+    image: ghcr.io/morrolinux/agent-box:v2
+    build: {context: ., target: agent}
     userns_mode: keep-id
     # 169.254.1.3 inside the box is the host's 127.0.0.1 (local model server)
     network_mode: "pasta:--map-host-loopback,169.254.1.3"
-    cap_drop: [ALL]
-    security_opt: [label=disable]   # SELinux would block the Wayland socket
-    volumes:
-      - ${XDG_RUNTIME_DIR}/${WAYLAND_DISPLAY:-wayland-0}:/tmp/wayland-0
-
-  # The agent, plus the OpenSnitch daemon that filters its network. The entrypoint starts the
-  # daemon as root, then runs the agent as your user with no capabilities.
-  agent:
-    image: ghcr.io/morrolinux/agent-box:latest
-    build: {context: ., target: agent}
-    depends_on: [ui]
-    userns_mode: container:agent-box-ui
-    network_mode: container:agent-box-ui
     user: "0"
     init: true
     cap_drop: [ALL]
-    # NET_ADMIN: firewall + queue; SYS_PTRACE: map sockets to processes; the rest: drop to your user
+    # NET_ADMIN: firewall; SYS_PTRACE: tell which process opened a connection; the rest: drop to your user
     cap_add: [NET_ADMIN, SYS_PTRACE, CHOWN, SETUID, SETGID, SETPCAP, DAC_OVERRIDE, FOWNER]
     environment:
       # OpenAI-compatible server on the host's 127.0.0.1 (llama.cpp, ollama, LM Studio, vLLM...)
@@ -44,8 +30,8 @@ services:
       MODEL_CONTEXT: ${MODEL_CONTEXT:-131072}
       MODEL_OUTPUT: ${MODEL_OUTPUT:-}
       MODEL_API_KEY: ${MODEL_API_KEY:-}
-      # 1 = DNS lookups go through without a popup (but DNS can carry small amounts of data out)
-      ALLOW_DNS: ${ALLOW_DNS:-0}
+      # seconds a request waits for your answer before it's refused (Node gives up at 300)
+      APPROVAL_TIMEOUT: ${APPROVAL_TIMEOUT:-270}
       # 1 = every connection is allowed with no popup: unattended test runs only
       ALLOW_ALL: ${ALLOW_ALL:-0}
       # dsh reasoning effort: off, low, medium (default), high, xhigh
@@ -56,10 +42,10 @@ services:
     working_dir: ${PWD}
     volumes:
       - ${PWD}:${PWD}:z
-      # rules you answer "always" to; reset with: podman volume rm agent-box_rules
-      - rules:/etc/opensnitchd/rules
+      # destinations you answer "always" to, one host:port per line; reset with: podman volume rm agent-box_allow
+      - allow:/etc/agent-box/allow
     stdin_open: true
     tty: true
 
 volumes:
-  rules:
+  allow:

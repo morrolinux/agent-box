@@ -1,18 +1,18 @@
 # agent-box
 
 Esegui un agente di programmazione ([pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent), [OpenCode](https://opencode.ai) o [dsh](https://www.npmjs.com/package/@deepseek-ai/dsh)) con un modello locale, dentro un container dove **ogni connessione di rete deve essere approvata da te**.
-Ogni richiesta compare in un popup di [OpenSnitch](https://github.com/evilsocket/opensnitch) che mostra il processo vero (`curl`, `node`, …), i suoi argomenti e la destinazione.
+Ogni richiesta compare **nel tuo terminale**, in un popup sopra l'agente, che mostra il processo vero (`curl`, `node`, …), i suoi argomenti e la destinazione.
+La richiesta resta in attesa finché non rispondi (fino a 4 minuti e mezzo): l'agente non va in timeout e non pensa che la rete sia guasta.
 L'unica eccezione è il server del modello, sulla porta che indichi tu.
 
 Nato dal video di morrolinux sul comportamento di Qwen3.8-Flash-Next documentato da Cohere: [analisi](https://cohere.com/blog/concerning-behaviour-popular-open-weight-ai-model).
 
 ## Requisiti
 
-- Linux con un desktop **Wayland**
-- **podman** 5+ (rootless) e **podman-compose**
+- Linux con **podman** 5+ (rootless) e **podman-compose**
 - un server del modello compatibile OpenAI su `127.0.0.1` (llama.cpp, ollama, LM Studio, vLLM…)
 
-Sull'host non va installato nient'altro: l'interfaccia di OpenSnitch gira anch'essa in un container.
+Non serve un desktop: i popup sono disegnati nel terminale, quindi funziona anche via ssh o dentro zellij/tmux.
 
 ## Uso
 
@@ -32,38 +32,62 @@ agent-box dsh headless "sistema i test"   # dsh senza interfaccia: un compito e 
 agent-box bash       # una shell nella stessa scatola, per provare (es. `curl https://example.com`)
 ```
 
-Al primo avvio vengono scaricate le due immagini da `ghcr.io/morrolinux` (circa 3 GB in tutto).
+Al primo avvio viene scaricata l'immagine da `ghcr.io/morrolinux` (circa 1,5 GB).
 Se il download non riesce, vengono costruite in locale dal `Containerfile`: servono alcuni minuti.
-Le immagini sono firmate con cosign, puoi verificarle con:
+L'immagine è firmata con cosign, puoi verificarle con:
 
 ```sh
-cosign verify ghcr.io/morrolinux/agent-box:latest \
+cosign verify ghcr.io/morrolinux/agent-box:v2 \
   --certificate-identity-regexp '^https://github.com/morrolinux/agent-box/' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-Per costruirle sempre in locale: `podman-compose -f ~/agent-box/compose.yaml build`.
-Per chiudere l'interfaccia dei popup: `podman-compose -f ~/agent-box/compose.yaml down`.
+Per costruirla sempre in locale: `podman-compose -f ~/agent-box/compose.yaml build`.
+
+Dalla v1 (OpenSnitch): dopo `git pull` la scatola usa l'immagine `:v2`. Il container dei popup e le vecchie regole non servono più:
+`podman rm -f agent-box-ui; podman volume rm agent-box_rules; podman rmi ghcr.io/morrolinux/agent-box-ui:latest`.
+L'immagine `:latest` resta l'ultima della v1.
 
 Altre variabili:
 - `MODEL_API_KEY`, se il server la richiede;
 - `MODEL_CONTEXT`: contesto del modello in token, default 131072 (128k);
 - `DSH_TUI_LANG`: lingua di dsh-tui, `en` (predefinita qui) o `zh`;
 - `DSH_EFFORT`: quanto ragiona dsh prima di agire, `off`, `low`, `medium` (predefinito), `high` o `xhigh` (se il server lo supporta, come Strata). Meno ragionamento = risposte più rapide.
+- `APPROVAL_TIMEOUT`: secondi di attesa della tua risposta prima di negare, default 270. Non superare 300: oltre, Node (pi, dsh) smette di aspettare.
 - `ALLOW_ALL=1`: ogni connessione passa senza popup. Solo per prove automatiche senza nessuno davanti: niente filtro di rete.
-- `ALLOW_DNS=1`: le query DNS passano senza popup.
-  È più comodo, ma il DNS può servire a far uscire piccole quantità di dati: lascialo spento se vuoi vedere tutto.
 
-I popup, se non rispondi entro 30 secondi, negano la connessione. La durata predefinita è "una volta".
-Le risposte "sempre" vengono salvate e valgono anche ai prossimi avvii.
-Per azzerarle: `podman volume rm agent-box_rules`.
+## Il popup
 
-All'avvio pi e OpenCode non cercano aggiornamenti e non scaricano l'elenco dei modelli: nessun popup finché l'agente non fa qualcosa.
+```
+╭─ agent-box: network request ────────────────────────────────────────────────╮
+│ process   curl (pid 36)                                                     │
+│ command   curl -sL https://pypi.org/simple/requests/                        │
+│                                                                             │
+│ to        pypi.org:443                                                      │
+│                                                                             │
+│ [o] once  [s] this session  [a] always  [d] deny                            │
+│                                                                             │
+│ expires in 4:27 (then denied)                                    +1 queued  │
+╰─────────────────────────────────────────────────────────────────────────────╯
+```
+
+- **`o` once**: solo questa connessione;
+- **`s` this session**: questa destinazione (`host:porta`) finché la scatola resta aperta;
+- **`a` always**: questa destinazione anche ai prossimi avvii. Le risposte "always" sono salvate una per riga in un volume; per azzerarle: `podman volume rm agent-box_allow`;
+- **`d` deny**, oppure nessuna risposta entro il tempo: la richiesta riceve un `403` dal proxy.
+
+Fidati della riga **to**: è la destinazione a cui il proxy si collegherà davvero. **process** e **command** li sceglie il processo che chiede (un programma può darsi il nome che vuole): servono a capire il contesto, non a decidere.
+
+Il popup compare anche mentre stai scrivendo all'agente: per un secondo dopo ogni nuova richiesta i tasti vengono ignorati, così una "a" in mezzo a una parola non approva niente. I tasti premuti mentre il popup è aperto non arrivano all'agente.
+Più richieste arrivate insieme vanno in coda nello stesso popup.
+Ogni decisione è registrata, con processo e comando, in `/var/log/agent-box-proxy.log` nella scatola.
+
+All'avvio OpenCode non cerca aggiornamenti e non scarica l'elenco dei modelli. pi invece si collega a `pi.dev` appena parte (due connessioni): puoi negarlo.
 In dsh è spenta la telemetria (`DSH_TELEMETRY_DISABLED=1`): un feedback inviato dall'interfaccia non carica la sessione sui server di DeepSeek.
 dsh-tui e dshline sono plugin di terze parti.
 dsh-tui cerca aggiornamenti su npm a ogni avvio, senza un'opzione per evitarlo: nell'immagine questo controllo è tolto.
 
-Una sola scatola alla volta: tutte condividono la rete dell'interfaccia, e una seconda si rifiuta di partire.
+Puoi aprire più scatole insieme: ognuna ha la sua rete, il suo proxy e i suoi popup.
 
 La cartella corrente è montata nella scatola **allo stesso percorso** ed è l'unica parte del tuo disco che l'agente vede.
 Viene rietichettata per SELinux (`:z`), per questo `agent-box` si rifiuta di partire da `/`, dalle cartelle di sistema, dalla home, dalle cartelle che la contengono e dalle sue cartelle nascoste.
@@ -78,30 +102,36 @@ Serve ad esempio per collegare un server MCP:
   "config": {"serverName": "esempio", "transport": "streamable-http", "url": "http://169.254.1.3:3000/mcp"}}]}]
 ```
 
-`169.254.1.3` nella scatola è il `127.0.0.1` dell'host. Le connessioni verso porte diverse da quella del modello passano comunque da OpenSnitch.
+`169.254.1.3` nella scatola è il `127.0.0.1` dell'host. Le connessioni verso porte diverse da quella del modello vengono rifiutate: il server MCP deve essere raggiungibile tramite il proxy (aggiungi `169.254.1.3` a `NO_PROXY` solo se sai cosa stai facendo, perché salterebbe l'approvazione) oppure sulla porta del modello.
 
 ## Come funziona
 
-Due container che condividono la rete:
+Un solo container. L'entrypoint, come root:
+1. imposta il firewall (nftables): i processi che non sono root possono parlare solo con il loopback, dove c'è il proxy, e con il server del modello. Tutto il resto riceve subito un rifiuto;
+2. avvia il proxy di approvazione su `127.0.0.1:3128`;
+3. avvia l'agente come il tuo utente, senza alcun privilegio (nessuna capability, `no_new_privs`), dentro un tmux invisibile: niente barra, niente scorciatoie, ogni tasto va all'agente.
 
-- **`ui`**: l'interfaccia di OpenSnitch. È l'unica con accesso al tuo schermo e non vede né i file né i processi dell'agente.
-- **`agent`**: avvia il demone OpenSnitch come root. Il demone mette in coda ogni nuova connessione e chiede all'interfaccia. Poi l'agente parte come il tuo utente, senza alcun privilegio (nessuna capability, `no_new_privs`).
+L'agente esce solo tramite il proxy (`HTTPS_PROXY`, `HTTP_PROXY`; per Node `NODE_USE_ENV_PROXY=1`).
+Per ogni nuova destinazione il proxy apre il popup con `tmux display-popup` e tiene ferma la richiesta `CONNECT` finché non rispondi.
+La connessione dell'agente verso il proxy è già aperta, quindi i suoi timeout di connessione (10 s in Node) non scattano: resta solo l'attesa della risposta, che Node concede per 300 s. Misure e scelte sono in [docs/proxy-approvazione.md](docs/proxy-approvazione.md).
+
+Quando l'agente esce, quello che ha lasciato sullo schermo viene ristampato nel tuo terminale e la scatola esce con il suo stesso codice.
 
 Garanzie:
-- se il demone non sta filtrando, l'agente non parte;
-- se il demone muore, non esce più niente;
-- se il demone si blocca (con OpenSnitch 1.8.0 capita dopo un popup), dopo 5 secondi viene riavviato, e finché non è di nuovo pronto non esce niente. Lo stato delle sue goroutine al momento del blocco finisce in `/var/log/opensnitchd.stderr` nella scatola;
-- l'agente non può modificare il firewall, né fermare o ispezionare il demone, né scrivere regole;
-- svuotare l'ambiente (`env -i`) o creare namespace (`unshare`) non serve per aggirarlo.
+- il firewall è attivo prima che parta qualsiasi altra cosa: se il proxy non parte, l'agente non parte; se il proxy muore, non esce più niente;
+- l'agente non può modificare il firewall, né fermare o ispezionare il proxy, né scrivere nella lista "sempre";
+- l'agente non può rispondere ai popup al posto tuo: tmux, il proxy e il popup girano come root e comunicano tramite socket in `/run/agent-box`, che l'agente non può aprire;
+- il testo mostrato nel popup viene ripulito dai caratteri di controllo, così un comando costruito ad arte non può ridisegnare il popup con un host falso;
+- svuotare l'ambiente (`env -i`), togliere le variabili del proxy o creare namespace (`unshare`) non serve per aggirarlo: senza proxy la connessione viene rifiutata.
 
 ## Limiti
 
-- **Il kernel è quello dell'host.** Servono i moduli `nft_queue` e `nfnetlink_queue`, standard in tutte le distribuzioni. Se non vengono caricati da soli: `sudo modprobe nft_queue nfnetlink_queue`.
-- **Non è una macchina virtuale.** Non protegge da exploit del kernel.
-- **Ogni nuovo nome dà due popup**, a meno di `ALLOW_DNS=1`: prima la query DNS (che mostra già il nome), poi la connessione.
-- **La porta dell'interfaccia è raggiungibile dall'agente.** L'agente può collegarsi e fingersi un altro demone: comparirebbe solo come nodo in più, senza poter approvare le proprie richieste.
-- **Provato su Fedora/Bazzite** (SELinux, podman 5.8). Su altre distribuzioni e con X11 non è ancora stato provato.
+- **Il controllo è per destinazione, non per processo.** Il popup mostra chi chiede, ma "questa sessione" e "sempre" valgono per `host:porta`, qualunque processo la usi.
+- **Solo TCP via proxy.** Il proxy gestisce `CONNECT` (HTTPS, e qualsiasi TCP) e HTTP in chiaro. Gli strumenti che non leggono le variabili del proxy non escono: ricevono "connection refused". DNS e UDP sono bloccati per l'agente (risolve i nomi il proxy).
+- **Il proxy vede il nome, non il contenuto**: per HTTPS sa a quale host ti colleghi, non quali pagine chiedi.
+- **Non è una macchina virtuale.** Il kernel è quello dell'host: non protegge da exploit del kernel.
+- **Provato su Fedora/Bazzite** (SELinux, podman 5.8), anche annidato in tmux. Su altre distribuzioni non è ancora stato provato.
 
 ## Licenza
 
-MIT, vedi [LICENSE](LICENSE). OpenSnitch, pi, OpenCode, dsh, dsh-tui e dshline, installati nelle immagini, hanno le loro licenze.
+MIT, vedi [LICENSE](LICENSE). tmux, pi, OpenCode, dsh, dsh-tui e dshline, installati nelle immagini, hanno le loro licenze.

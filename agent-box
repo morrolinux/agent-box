@@ -26,8 +26,6 @@ esac
 [[ -O "$dir" ]] || refuse "it isn't owned by you"
 
 command -v podman-compose >/dev/null || { echo "agent-box: podman-compose not found" >&2; exit 1; }
-[[ -n "${WAYLAND_DISPLAY:-}" && -S "${XDG_RUNTIME_DIR:-}/${WAYLAND_DISPLAY}" ]] \
-  || { echo "agent-box: no Wayland session (the approval popups need one)" >&2; exit 1; }
 
 # checks above use the real path; mount at the path you see (on Bazzite /home -> /var/home)
 export PWD="$(pwd -L)"
