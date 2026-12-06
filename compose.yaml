@@ -34,6 +34,8 @@ services:
       APPROVAL_TIMEOUT: ${APPROVAL_TIMEOUT:-270}
       # 1 = every connection is allowed with no popup: unattended test runs only
       ALLOW_ALL: ${ALLOW_ALL:-0}
+      # pi startup thinking level: off, low, medium (default), high, xhigh
+      PI_THINKING: ${PI_THINKING:-medium}
       # dsh reasoning effort: off, low, medium (default), high, xhigh
       DSH_EFFORT: ${DSH_EFFORT:-medium}
       # dsh-tui speaks English or Chinese (zh, its default)

@@ -57,11 +57,19 @@ echo '{"completed": true, "version": 1}' > "$AGENT_HOME/.dsh-tui/onboarding.json
 # curl -i/-I would show the proxy's "200 Connection Established" before the real headers
 echo 'suppress-connect-headers' > "$AGENT_HOME/.curlrc"
 if [[ -n "$MODEL_ID" ]]; then
+  # pi offers xhigh only when the map names it, and with no map "off" sends no reasoning_effort at
+  # all (the server's default, on Strata `high`): map off to "none", hide minimal (not an OpenAI level).
   jq -n --arg url "$MODEL_URL" --arg key "${MODEL_API_KEY:-none}" --arg id "$MODEL_ID" \
     --argjson ctx "$MODEL_CONTEXT" --argjson out "$MODEL_OUTPUT" \
     '{providers: {local: {baseUrl: $url, api: "openai-completions", apiKey: $key,
-      models: [{id: $id, contextWindow: $ctx, maxTokens: $out, reasoning: true}]}}}' \
+      models: [{id: $id, contextWindow: $ctx, maxTokens: $out, reasoning: true,
+        compat: {supportsReasoningEffort: true},
+        thinkingLevelMap: {off: "none", minimal: null, low: "low", medium: "medium", high: "high", xhigh: "xhigh"}}]}}}' \
     > "$AGENT_HOME/.pi/agent/models.json"
+  # start on the local model at PI_THINKING (change it in pi with /thinking or shift+tab)
+  jq -n --arg id "$MODEL_ID" --arg thinking "${PI_THINKING:-medium}" \
+    '{defaultProvider: "local", defaultModel: $id, defaultThinkingLevel: $thinking}' \
+    > "$AGENT_HOME/.pi/agent/settings.json"
   # OpenCode offers only the variants listed here (pick one in the TUI, or `-m local/model#xhigh`);
   # each sends that `reasoning_effort`. With no variant chosen it sends none: the server's default.
   jq -n --arg url "$MODEL_URL" --arg key "${MODEL_API_KEY:-none}" --arg id "$MODEL_ID" \
@@ -109,7 +117,8 @@ case "${1:-}" in
     if [[ -z "$MODEL_ID" ]]; then
       echo "agent-box: set MODEL_ID to the model name your server on 127.0.0.1:$MODEL_PORT serves" >&2; exit 1
     fi
-    [[ "$*" == pi ]] && set -- pi --model "local/$MODEL_ID"
+    # pi on the local model, also when other options follow (e.g. `pi --thinking xhigh`)
+    if [[ "$1" == pi && " $* " != *" --model "* ]]; then set -- pi --model "local/$MODEL_ID" "${@:2}"; fi
     [[ "$*" == dsh ]] && set -- dsh dsh-tui
     [[ "$1" == dsh ]] && agent_env=(LOCAL_MODEL_API_KEY="${MODEL_API_KEY:-none}")
     ;;
