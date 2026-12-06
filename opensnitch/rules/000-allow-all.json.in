@@ -1,0 +1,18 @@
+{
+  "created": "2026-11-26T00:00:00Z",
+  "updated": "2026-11-26T00:00:00Z",
+  "name": "000-allow-all",
+  "description": "ALLOW_ALL=1: every connection passes without a popup. For unattended test runs only",
+  "action": "allow",
+  "duration": "always",
+  "enabled": true,
+  "precedence": true,
+  "nolog": false,
+  "operator": {
+    "type": "simple",
+    "operand": "true",
+    "data": "",
+    "sensitive": false,
+    "list": null
+  }
+}

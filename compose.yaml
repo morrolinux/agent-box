@@ -41,10 +41,15 @@ services:
       # OpenAI-compatible server on the host's 127.0.0.1 (llama.cpp, ollama, LM Studio, vLLM...)
       MODEL_PORT: ${MODEL_PORT:-8080}
       MODEL_ID: ${MODEL_ID:-}
-      MODEL_CONTEXT: ${MODEL_CONTEXT:-32768}
+      MODEL_CONTEXT: ${MODEL_CONTEXT:-131072}
+      MODEL_OUTPUT: ${MODEL_OUTPUT:-}
       MODEL_API_KEY: ${MODEL_API_KEY:-}
       # 1 = DNS lookups go through without a popup (but DNS can carry small amounts of data out)
       ALLOW_DNS: ${ALLOW_DNS:-0}
+      # 1 = every connection is allowed with no popup: unattended test runs only
+      ALLOW_ALL: ${ALLOW_ALL:-0}
+      # dsh reasoning effort: off, low, medium (default), high, xhigh
+      DSH_EFFORT: ${DSH_EFFORT:-medium}
       # dsh-tui speaks English or Chinese (zh, its default)
       DSH_TUI_LANG: ${DSH_TUI_LANG:-en}
     # the current folder, at the same path as on the host (use the agent-box wrapper: it refuses $HOME, / etc.)

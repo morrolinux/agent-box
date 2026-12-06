@@ -47,8 +47,10 @@ Per chiudere l'interfaccia dei popup: `podman-compose -f ~/agent-box/compose.yam
 
 Altre variabili:
 - `MODEL_API_KEY`, se il server la richiede;
-- `MODEL_CONTEXT`: contesto del modello in token, default 32768;
+- `MODEL_CONTEXT`: contesto del modello in token, default 131072 (128k);
 - `DSH_TUI_LANG`: lingua di dsh-tui, `en` (predefinita qui) o `zh`;
+- `DSH_EFFORT`: quanto ragiona dsh prima di agire, `off`, `low`, `medium` (predefinito), `high` o `xhigh` (se il server lo supporta, come Strata). Meno ragionamento = risposte più rapide.
+- `ALLOW_ALL=1`: ogni connessione passa senza popup. Solo per prove automatiche senza nessuno davanti: niente filtro di rete.
 - `ALLOW_DNS=1`: le query DNS passano senza popup.
   È più comodo, ma il DNS può servire a far uscire piccole quantità di dati: lascialo spento se vuoi vedere tutto.
 
@@ -65,6 +67,18 @@ Una sola scatola alla volta: tutte condividono la rete dell'interfaccia, e una s
 
 La cartella corrente è montata nella scatola **allo stesso percorso** ed è l'unica parte del tuo disco che l'agente vede.
 Viene rietichettata per SELinux (`:z`), per questo `agent-box` si rifiuta di partire da `/`, dalle cartelle di sistema, dalla home, dalle cartelle che la contengono e dalle sue cartelle nascoste.
+
+## Configurazione extra per dsh
+
+Se nella cartella del progetto c'è `.agent-box/dsh.patch.json` (una lista JSON), le sue voci vengono aggiunte alla configurazione di dsh generata all'avvio.
+Serve ad esempio per collegare un server MCP:
+
+```json
+[{"insert": [{"id": "mcp-esempio", "name": "@deepseek-ai/dsh-mcp-client",
+  "config": {"serverName": "esempio", "transport": "streamable-http", "url": "http://169.254.1.3:3000/mcp"}}]}]
+```
+
+`169.254.1.3` nella scatola è il `127.0.0.1` dell'host. Le connessioni verso porte diverse da quella del modello passano comunque da OpenSnitch.
 
 ## Come funziona
 

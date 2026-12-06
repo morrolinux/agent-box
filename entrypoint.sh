@@ -11,8 +11,8 @@ if [[ "$HOST_UID" == 0 ]]; then
 fi
 MODEL_PORT=${MODEL_PORT:-8080}
 MODEL_ID=${MODEL_ID:-}
-MODEL_CONTEXT=${MODEL_CONTEXT:-32768}
-MODEL_OUTPUT=$(( MODEL_CONTEXT / 4 < 32768 ? MODEL_CONTEXT / 4 : 32768 ))
+MODEL_CONTEXT=${MODEL_CONTEXT:-131072}
+MODEL_OUTPUT=${MODEL_OUTPUT:-$(( MODEL_CONTEXT / 4 < 32768 ? MODEL_CONTEXT / 4 : 32768 ))}  # per-response cap; override with MODEL_OUTPUT
 MODEL_URL="http://169.254.1.3:$MODEL_PORT/v1"
 BUILTIN=/usr/share/agent-box/rules
 RULES=/etc/opensnitchd/rules   # a volume: rules you answer "always" to are kept here
@@ -26,6 +26,12 @@ if [[ "${ALLOW_DNS:-0}" == 1 ]]; then
     "$BUILTIN/003-allow-dns.json.in" > "$RULES/003-allow-dns.json"
 else
   rm -f "$RULES/003-allow-dns.json"
+fi
+if [[ "${ALLOW_ALL:-0}" == 1 ]]; then
+  cp "$BUILTIN/000-allow-all.json.in" "$RULES/000-allow-all.json"
+  echo "agent-box: ALLOW_ALL=1, every connection is allowed without asking" >&2
+else
+  rm -f "$RULES/000-allow-all.json"
 fi
 
 # every box shares the ui container's network: a second daemon couldn't bind queue 0, yet the first
@@ -113,14 +119,26 @@ if [[ -n "$MODEL_ID" ]]; then
     > "$AGENT_HOME/.config/opencode/opencode.json"
   # dsh reads its key only from an environment variable (JSON is valid YAML).
   # Effort levels map to the OpenAI `reasoning_effort` parameter ("off" sends "none").
-  jq -n --arg url "$MODEL_URL" --arg id "$MODEL_ID" \
+  jq -n --arg url "$MODEL_URL" --arg id "$MODEL_ID" --arg effort "${DSH_EFFORT:-medium}" \
     --argjson ctx "$MODEL_CONTEXT" --argjson out "$MODEL_OUTPUT" \
     '[{id: "llm-pi-ai", config: {providers: {local: {displayName: "local", apiKeyEnv: "LOCAL_MODEL_API_KEY",
         api: "openai-completions", baseURL: $url, compat: {supportsReasoningEffort: true},
         models: [{id: $id, name: $id, contextWindow: $ctx, maxTokens: $out,
-          reasoningEfforts: {off: "none", low: "low", medium: "medium", high: "high"}}]}}}},
-      {id: "agent-default-model", config: {provider: "local", model: $id, reasoningEffort: "medium"}}]' \
+          reasoningEfforts: {off: "none", low: "low", medium: "medium", high: "high", xhigh: "xhigh"}}]}}}},
+      {id: "agent-default-model", config: {provider: "local", model: $id, reasoningEffort: $effort}}]' \
     > "$AGENT_HOME/.dsh/cordis.patch.yml"
+fi
+# extra dsh patch entries from the project (e.g. MCP servers): <project>/.agent-box/dsh.patch.json,
+# a JSON list appended to the generated patch
+DSH_EXTRA="$WORKDIR/.agent-box/dsh.patch.json"
+if [[ -f "$DSH_EXTRA" ]]; then
+  [[ -f "$AGENT_HOME/.dsh/cordis.patch.yml" ]] || echo '[]' > "$AGENT_HOME/.dsh/cordis.patch.yml"
+  if jq -s '.[0] + .[1]' "$AGENT_HOME/.dsh/cordis.patch.yml" "$DSH_EXTRA" > "$AGENT_HOME/.dsh/cordis.patch.yml.new"; then
+    mv "$AGENT_HOME/.dsh/cordis.patch.yml.new" "$AGENT_HOME/.dsh/cordis.patch.yml"
+  else
+    echo "agent-box: $DSH_EXTRA is not a valid JSON list, ignored" >&2
+    rm -f "$AGENT_HOME/.dsh/cordis.patch.yml.new"
+  fi
 fi
 # dsh's plugin profiles come with the image: their node_modules stay root-owned and read-only
 find "$AGENT_HOME" -path "$AGENT_HOME/.dsh/profiles/*/node_modules" -prune -o -exec chown -h "$HOST_UID:$HOST_GID" {} +
