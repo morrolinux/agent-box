@@ -70,6 +70,16 @@ done
 
 command -v podman-compose >/dev/null || die "podman-compose not found"
 
+# your own defaults, outside the repo: a bash snippet sourced here with every variable exported,
+# e.g. MODEL_ID=... and a command that starts the model server
+conf=${AGENT_BOX_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/agent-box/env}
+if [[ -f "$conf" ]]; then
+  set -a
+  # shellcheck source=/dev/null
+  . "$conf"
+  set +a
+fi
+
 # checks above use the real path; mount at the path you see (on Bazzite /home -> /var/home)
 export PWD="$(pwd -L)"
 exec podman-compose -f "$here/compose.yaml" run --rm ${vols[@]+"${vols[@]}"} agent "$@"

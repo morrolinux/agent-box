@@ -48,6 +48,16 @@ Dalla v1 (OpenSnitch): dopo `git pull` la scatola usa l'immagine `:v2`. Il conta
 `podman rm -f agent-box-ui; podman volume rm agent-box_rules; podman rmi ghcr.io/morrolinux/agent-box-ui:latest`.
 L'immagine `:latest` resta l'ultima della v1.
 
+Per non esportarle ogni volta, mettile in `~/.config/agent-box/env` (o nel file indicato da `AGENT_BOX_CONFIG`).
+È uno script bash eseguito prima di avviare la scatola: ogni variabile che imposta viene esportata e può anche avviare il server del modello.
+Con `${VAR:-valore}` una variabile già esportata nella shell vince sul file:
+
+```sh
+MODEL_PORT=${MODEL_PORT:-8080}
+MODEL_ID=${MODEL_ID:-nome-del-modello}
+mio-server-del-modello start   # facoltativo: un comando che avvia il server e aspetta che risponda
+```
+
 Altre variabili:
 - `MODEL_API_KEY`, se il server la richiede;
 - `MODEL_CONTEXT`: contesto del modello in token, default 131072 (128k);
