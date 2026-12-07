@@ -101,7 +101,7 @@ dsh-tui cerca aggiornamenti su npm a ogni avvio, senza un'opzione per evitarlo: 
 
 Puoi aprire più scatole insieme: ognuna ha la sua rete, il suo proxy e i suoi popup.
 
-La cartella corrente è montata nella scatola **allo stesso percorso** ed è l'unica parte del tuo disco che l'agente vede.
+La cartella corrente è montata nella scatola **allo stesso percorso**. Del tuo disco l'agente vede solo questa, quello che monti con `-m`, i file di `KUBECONFIG` e le cartelle delle sessioni (sotto).
 Viene rietichettata per SELinux (`:z`), per questo `agent-box` si rifiuta di partire da `/`, dalle cartelle di sistema, dalla home, dalle cartelle che la contengono e dalle sue cartelle nascoste.
 
 Per dare all'agente altre cartelle o file usa `-m` (o `--mount`), quante volte vuoi, prima del comando:
@@ -113,16 +113,18 @@ agent-box -m ../libreria-comune -m ~/dati/esempio.csv:rw opencode
 Ogni percorso è montato allo stesso percorso nella scatola, **in sola lettura** se non aggiungi `:rw`.
 Anche questi vengono rietichettati per SELinux (`:z`) e valgono le regole della cartella corrente (niente cartelle di sistema, home, percorsi non tuoi), con una differenza: le cartelle nascoste della home si possono montare (es. `-m ~/.kube/config`), tranne quelle dove la nuova etichetta romperebbe qualcosa sull'host o che contengono segreti: `~/.ssh`, `~/.gnupg`, `~/.pki`, `~/.password-store`, `~/.cache`, `~/.local/share/containers`, `~/.local/share/keyrings`, `~/.config/containers`, e `~/.local`, `~/.local/share`, `~/.config` per intero.
 Non si possono montare percorsi che contengono `:` o `,`.
-Nella scatola `~` è `/home/agent`: per i percorsi montati con `-m` usa quello assoluto (es. `kubectl --kubeconfig /home/tu/.kube/config`).
+Nella scatola `~` è `/home/agent`: per i percorsi montati con `-m` usa quello assoluto.
 
 Nell'immagine c'è anche `kubectl` (1.36, quindi per cluster 1.35–1.37; si cambia con l'argomento di build `KUBECTL_MINOR`).
-`KUBECONFIG` viene passata alla scatola così com'è: monta con `-m` i file che indica (se ne manca uno, `agent-box` lo segnala):
+Se `KUBECONFIG` è impostata viene passata alla scatola, e i file che indica vengono montati in sola lettura:
 
 ```sh
-KUBECONFIG=~/.kube/phones.config agent-box -m ~/.kube/phones.config opencode
+KUBECONFIG=~/.kube/phones.config agent-box opencode
 ```
 
-Sessioni e history di pi, OpenCode e dsh restano tra un avvio e l'altro, in volumi podman (`agent-box_opencode-data`, `agent-box_opencode-state`, `agent-box_pi-sessions`, `agent-box_dsh-sessions`, `agent-box_dsh-storages`): per azzerarle, `podman volume rm` del volume.
+Sessioni e history di OpenCode, pi e dsh sono le cartelle dell'host (`~/.local/share/opencode`, `~/.local/state/opencode`, `~/.pi/agent/sessions`, `~/.dsh/sessions`, `~/.dsh/storages`), montate in lettura e scrittura: le stesse sessioni nella scatola e fuori.
+Perché combacino, l'agente lavora nel percorso reale della cartella, come sull'host (su Bazzite `/var/home/...`); anche il percorso `/home/...` funziona.
+Attenzione: così l'agente legge e modifica le sessioni di **tutti** i progetti, e quello che OpenCode salva nella sua cartella (es. le chiavi dei provider dopo `opencode auth login`).
 
 ## Configurazione extra per dsh
 
