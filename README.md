@@ -113,6 +113,9 @@ agent-box -m ../libreria-comune -m ~/dati/esempio.csv:rw opencode
 Ogni percorso è montato allo stesso percorso nella scatola, **in sola lettura** se non aggiungi `:rw`.
 Anche questi vengono rietichettati per SELinux (`:z`) e valgono le regole della cartella corrente (niente cartelle di sistema, home, percorsi non tuoi), con una differenza: le cartelle nascoste della home si possono montare (es. `-m ~/.kube/config`), tranne quelle dove la nuova etichetta romperebbe qualcosa sull'host o che contengono segreti: `~/.ssh`, `~/.gnupg`, `~/.pki`, `~/.password-store`, `~/.cache`, `~/.local/share/containers`, `~/.local/share/keyrings`, `~/.config/containers`, e `~/.local`, `~/.local/share`, `~/.config` per intero.
 Non si possono montare percorsi che contengono `:` o `,`.
+Nella scatola `~` è `/home/agent`: per i percorsi montati con `-m` usa quello assoluto (es. `kubectl --kubeconfig /home/tu/.kube/config`).
+
+Nell'immagine c'è anche `kubectl` (1.36, quindi per cluster 1.35–1.37; si cambia con l'argomento di build `KUBECTL_MINOR`).
 
 ## Configurazione extra per dsh
 

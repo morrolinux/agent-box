@@ -9,10 +9,12 @@ ENV LANG=C.UTF-8
 ARG PI_VERSION=1.1.0
 ARG OPENCODE_VERSION=2.0.30
 ARG DSH_VERSION=0.2.0-rc.2
+# kubectl works with servers one minor version away: 1.36 talks to 1.35, 1.36 and 1.37
+ARG KUBECTL_MINOR=1.36
 RUN dnf -y install nodejs npm git curl jq ripgrep fd-find findutils procps-ng iproute nftables util-linux \
-      info python3 tmux ncurses-term \
+      info python3 tmux ncurses-term "kubernetes${KUBECTL_MINOR}-client" \
  && dnf clean all \
- && infocmp tmux-256color >/dev/null
+ && infocmp tmux-256color >/dev/null && kubectl version --client
 # npm pulls every x64 build of the OpenCode binary (~200 MB each); its postinstall keeps one in bin/.
 # dsh ships node-pty prebuilds for macOS and Windows too.
 RUN npm install -g "@earendil-works/pi-coding-agent@${PI_VERSION}" "@opencode/cli@${OPENCODE_VERSION}" \
