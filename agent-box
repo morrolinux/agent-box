@@ -73,6 +73,7 @@ dir=$(pwd -P)
 check_path "$dir" "cd into a project folder."
 
 vols=()
+mounted=("$dir")   # real paths the box sees
 for spec in ${extra[@]+"${extra[@]}"}; do
   mode=ro
   case "$spec" in
@@ -87,6 +88,7 @@ for spec in ${extra[@]+"${extra[@]}"}; do
   [[ "$real" == "$dir" ]] && die "-m $spec: it's the current folder, already mounted"
   # same path inside as the one you see (on Bazzite /home -> /var/home)
   shown=$(realpath -s -- "$spec")
+  mounted+=("$real")
   vols+=(-v "$shown:$shown:$mode,z")
 done
 
@@ -100,6 +102,19 @@ if [[ -f "$conf" ]]; then
   # shellcheck source=/dev/null
   . "$conf"
   set +a
+fi
+
+# KUBECONFIG reaches the box as is: warn about the files it names that the box won't see
+if [[ -n "${KUBECONFIG:-}" ]]; then
+  IFS=: read -ra kcs <<< "$KUBECONFIG"
+  for kc in "${kcs[@]}"; do
+    [[ -n "$kc" && -e "$kc" ]] || continue
+    kreal=$(readlink -f -- "$kc") seen=
+    for m in "${mounted[@]}"; do
+      [[ "$kreal" == "$m" || "$kreal" == "$m"/* ]] && { seen=1; break; }
+    done
+    [[ -n "$seen" ]] || echo "agent-box: KUBECONFIG names $kc, not mounted: add -m $kc" >&2
+  done
 fi
 
 # checks above use the real path; mount at the path you see (on Bazzite /home -> /var/home)

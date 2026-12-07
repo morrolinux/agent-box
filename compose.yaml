@@ -40,14 +40,27 @@ services:
       DSH_EFFORT: ${DSH_EFFORT:-medium}
       # dsh-tui speaks English or Chinese (zh, its default)
       DSH_TUI_LANG: ${DSH_TUI_LANG:-en}
+      # kubectl's config: mount the files it names with -m (agent-box warns if you didn't)
+      KUBECONFIG: ${KUBECONFIG:-}
     # the current folder, at the same path as on the host (use the agent-box wrapper: it refuses $HOME, / etc.)
     working_dir: ${PWD}
     volumes:
       - ${PWD}:${PWD}:z
       # destinations you answer "always" to, one host:port per line; reset with: podman volume rm agent-box_allow
       - allow:/etc/agent-box/allow
+      # sessions and history, kept between runs; wipe one with: podman volume rm agent-box_<name>
+      - opencode-data:/home/agent/.local/share/opencode
+      - opencode-state:/home/agent/.local/state/opencode
+      - pi-sessions:/home/agent/.pi/agent/sessions
+      - dsh-sessions:/home/agent/.dsh/sessions
+      - dsh-storages:/home/agent/.dsh/storages
     stdin_open: true
     tty: true
 
 volumes:
   allow:
+  opencode-data:
+  opencode-state:
+  pi-sessions:
+  dsh-sessions:
+  dsh-storages:

@@ -116,6 +116,13 @@ Non si possono montare percorsi che contengono `:` o `,`.
 Nella scatola `~` è `/home/agent`: per i percorsi montati con `-m` usa quello assoluto (es. `kubectl --kubeconfig /home/tu/.kube/config`).
 
 Nell'immagine c'è anche `kubectl` (1.36, quindi per cluster 1.35–1.37; si cambia con l'argomento di build `KUBECTL_MINOR`).
+`KUBECONFIG` viene passata alla scatola così com'è: monta con `-m` i file che indica (se ne manca uno, `agent-box` lo segnala):
+
+```sh
+KUBECONFIG=~/.kube/phones.config agent-box -m ~/.kube/phones.config opencode
+```
+
+Sessioni e history di pi, OpenCode e dsh restano tra un avvio e l'altro, in volumi podman (`agent-box_opencode-data`, `agent-box_opencode-state`, `agent-box_pi-sessions`, `agent-box_dsh-sessions`, `agent-box_dsh-storages`): per azzerarle, `podman volume rm` del volume.
 
 ## Configurazione extra per dsh
 
