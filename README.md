@@ -94,6 +94,16 @@ Puoi aprire più scatole insieme: ognuna ha la sua rete, il suo proxy e i suoi p
 La cartella corrente è montata nella scatola **allo stesso percorso** ed è l'unica parte del tuo disco che l'agente vede.
 Viene rietichettata per SELinux (`:z`), per questo `agent-box` si rifiuta di partire da `/`, dalle cartelle di sistema, dalla home, dalle cartelle che la contengono e dalle sue cartelle nascoste.
 
+Per dare all'agente altre cartelle o file usa `-m` (o `--mount`), quante volte vuoi, prima del comando:
+
+```sh
+agent-box -m ../libreria-comune -m ~/dati/esempio.csv:rw opencode
+```
+
+Ogni percorso è montato allo stesso percorso nella scatola, **in sola lettura** se non aggiungi `:rw`.
+Valgono le stesse regole della cartella corrente (niente cartelle di sistema, home, cartelle nascoste della home, percorsi non tuoi) e anche questi vengono rietichettati per SELinux (`:z`).
+Non si possono montare percorsi che contengono `:` o `,`.
+
 ## Configurazione extra per dsh
 
 Se nella cartella del progetto c'è `.agent-box/dsh.patch.json` (una lista JSON), le sue voci vengono aggiunte alla configurazione di dsh generata all'avvio.

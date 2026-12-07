@@ -4,29 +4,72 @@
 #   agent-box opencode   # OpenCode
 #   agent-box bash       # a shell in the same box
 #
-# The folder gets SELinux-relabelled (:z) and fully exposed to the agent, so refuse
-# anything that isn't a project folder: /, system dirs, $HOME, its parents, its dot-dirs.
+# Extra folders or files, at the same path inside; repeat -m as many times as you like:
+#   agent-box -m ../shared-lib -m ~/data/sample.csv:rw opencode
+# They are read-only unless you add :rw. Options go before the command.
+#
+# Every mounted path gets SELinux-relabelled (:z) and exposed to the agent, so refuse
+# anything that isn't a project path: /, system dirs, $HOME, its parents, its dot-dirs.
 set -euo pipefail
 
 here=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
-dir=$(pwd -P)
 home=$(readlink -f "$HOME")
 
-refuse() { echo "agent-box: refusing to mount $dir: $1. cd into a project folder." >&2; exit 1; }
+die() { echo "agent-box: $1" >&2; exit 1; }
 
-case "$dir" in
-  /|/bin|/boot|/dev|/etc|/home|/lib|/lib64|/media|/mnt|/opt|/proc|/root|/run|/sbin|/srv|/sys|/tmp|/usr|/var|/var/home)
-    refuse "system directory" ;;
-  /boot/*|/dev/*|/etc/*|/proc/*|/run/*|/sys/*|/usr/*)
-    refuse "inside a system directory" ;;
-esac
-[[ "$dir" == "$home" ]] && refuse "it's your home"
-[[ "$home/" == "$dir/"* ]] && refuse "it contains your home"
-[[ "$dir" == "$home"/.* ]] && refuse "it's inside a hidden folder of your home"
-[[ -O "$dir" ]] || refuse "it isn't owned by you"
+# check_path REAL_PATH HINT: refuse paths the agent must never see
+check_path() {
+  local p=$1 hint=$2 why=
+  case "$p" in
+    /|/bin|/boot|/dev|/etc|/home|/lib|/lib64|/media|/mnt|/opt|/proc|/root|/run|/sbin|/srv|/sys|/tmp|/usr|/var|/var/home)
+      why="system directory" ;;
+    /boot/*|/dev/*|/etc/*|/proc/*|/run/*|/sys/*|/usr/*)
+      why="inside a system directory" ;;
+  esac
+  if [[ -z "$why" ]]; then
+    if [[ "$p" == "$home" ]]; then why="it's your home"
+    elif [[ "$home/" == "$p/"* ]]; then why="it contains your home"
+    elif [[ "$p" == "$home"/.* ]]; then why="it's inside a hidden folder of your home"
+    elif [[ ! -O "$p" ]]; then why="it isn't owned by you"
+    fi
+  fi
+  [[ -z "$why" ]] || die "refusing to mount $p: $why. $hint"
+}
 
-command -v podman-compose >/dev/null || { echo "agent-box: podman-compose not found" >&2; exit 1; }
+extra=()
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -m|--mount) [[ $# -ge 2 ]] || die "$1 needs a path"; extra+=("$2"); shift 2 ;;
+    --mount=*) extra+=("${1#*=}"); shift ;;
+    -h|--help) sed -n '2,9s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    --) shift; break ;;
+    *) break ;;
+  esac
+done
+
+dir=$(pwd -P)
+check_path "$dir" "cd into a project folder."
+
+vols=()
+for spec in ${extra[@]+"${extra[@]}"}; do
+  mode=ro
+  case "$spec" in
+    *:rw) mode=rw; spec=${spec%:rw} ;;
+    *:ro) spec=${spec%:ro} ;;
+  esac
+  [[ -e "$spec" ]] || die "-m $spec: no such file or folder"
+  # podman's -v syntax splits on these
+  [[ "$spec" == *[:,]* ]] && die "-m $spec: paths with ':' or ',' can't be mounted"
+  real=$(readlink -f -- "$spec")
+  check_path "$real" "Pick a project folder or file."
+  [[ "$real" == "$dir" ]] && die "-m $spec: it's the current folder, already mounted"
+  # same path inside as the one you see (on Bazzite /home -> /var/home)
+  shown=$(realpath -s -- "$spec")
+  vols+=(-v "$shown:$shown:$mode,z")
+done
+
+command -v podman-compose >/dev/null || die "podman-compose not found"
 
 # checks above use the real path; mount at the path you see (on Bazzite /home -> /var/home)
 export PWD="$(pwd -L)"
-exec podman-compose -f "$here/compose.yaml" run --rm agent "$@"
+exec podman-compose -f "$here/compose.yaml" run --rm ${vols[@]+"${vols[@]}"} agent "$@"
