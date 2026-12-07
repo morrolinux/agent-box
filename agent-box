@@ -17,9 +17,15 @@ home=$(readlink -f "$HOME")
 
 die() { echo "agent-box: $1" >&2; exit 1; }
 
-# check_path REAL_PATH HINT: refuse paths the agent must never see
+# Under $HOME, where relabelling breaks the host (sshd, gpg, podman's own storage) or that holds
+# everything else: never mounted, nor anything inside them or containing them.
+protected=(.ssh .gnupg .local .local/share .local/share/containers .config .config/containers
+  .local/share/keyrings .cache .pki .password-store)
+
+# check_path REAL_PATH HINT [extra]: refuse paths the agent must never see.
+# The project folder can't be in a hidden folder of $HOME; an extra mount (-m) can, outside $protected.
 check_path() {
-  local p=$1 hint=$2 why=
+  local p=$1 hint=$2 kind=${3:-project} why= d
   case "$p" in
     /|/bin|/boot|/dev|/etc|/home|/lib|/lib64|/media|/mnt|/opt|/proc|/root|/run|/sbin|/srv|/sys|/tmp|/usr|/var|/var/home)
       why="system directory" ;;
@@ -29,9 +35,25 @@ check_path() {
   if [[ -z "$why" ]]; then
     if [[ "$p" == "$home" ]]; then why="it's your home"
     elif [[ "$home/" == "$p/"* ]]; then why="it contains your home"
-    elif [[ "$p" == "$home"/.* ]]; then why="it's inside a hidden folder of your home"
+    elif [[ "$kind" == project && "$p" == "$home"/.* ]]; then why="it's inside a hidden folder of your home"
     elif [[ ! -O "$p" ]]; then why="it isn't owned by you"
     fi
+  fi
+  if [[ -z "$why" && "$kind" == extra ]]; then
+    for d in "${protected[@]}"; do
+      d=$home/$d
+      # .local and .config themselves are protected, but folders inside them are fine
+      # unless listed: only exact match for those two, prefix match for the rest
+      case "$d" in
+        "$home/.local"|"$home/.local/share"|"$home/.config")
+          [[ "$p" == "$d" ]] && why="it's $d, too broad" ;;
+        *)
+          if [[ "$p" == "$d" || "$p" == "$d"/* ]]; then why="relabelling $d breaks the host or exposes secrets"
+          elif [[ "$d" == "$p"/* ]]; then why="it contains $d"
+          fi ;;
+      esac
+      [[ -n "$why" ]] && break
+    done
   fi
   [[ -z "$why" ]] || die "refusing to mount $p: $why. $hint"
 }
@@ -61,7 +83,7 @@ for spec in ${extra[@]+"${extra[@]}"}; do
   # podman's -v syntax splits on these
   [[ "$spec" == *[:,]* ]] && die "-m $spec: paths with ':' or ',' can't be mounted"
   real=$(readlink -f -- "$spec")
-  check_path "$real" "Pick a project folder or file."
+  check_path "$real" "Pick a project folder or file." extra
   [[ "$real" == "$dir" ]] && die "-m $spec: it's the current folder, already mounted"
   # same path inside as the one you see (on Bazzite /home -> /var/home)
   shown=$(realpath -s -- "$spec")
